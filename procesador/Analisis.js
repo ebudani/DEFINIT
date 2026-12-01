@@ -8,8 +8,14 @@
  * con nadie) llegan solo cantidades, montos y días. No toca la Base comercial ni el tablero.
  */
 
-// Reemplaza a "Base desde 1 de enero 2025.xlsx" (19XNbeIznMXqr8zYC6PpSMU1OkVBWM94s), que llegaba hasta el 11/10/2026.
+// Base de leads de Natalia: el archivo "Leads p sistemas…xlsx" más reciente de la carpeta "Leads Euge",
+// se llame como se llame (por ejemplo "… (1).xlsx" si lo sube de nuevo en vez de reemplazarlo).
+// Si no hubiera ninguno, queda el original (1kwlleu1THMVTkEMXC4k5Kf9gfrQxy5Lc).
 var LEADS_BASE_ID = '1kwlleu1THMVTkEMXC4k5Kf9gfrQxy5Lc';
+var PATRON_LEADS_BASE = /^leads p sistemas.*\.xlsx$/i;
+function archivoLeadsBase() {
+  return masRecienteEn(CARPETA_LEADS_ID, PATRON_LEADS_BASE) || DriveApp.getFileById(LEADS_BASE_ID);
+}
 var NOMBRE_ANALISIS = 'DEFINIT – Análisis de leads (privado)';
 var DIAS_CONVERSION = 90; // una compra cuenta para el lead si ocurre dentro de estos días
 
@@ -86,7 +92,7 @@ function calcularAnalisisLeads() {
     Object.keys(compras).forEach(function (k) { compras[k].sort(function (a, b) { return a.dia < b.dia ? -1 : 1; }); });
 
     // Leads.
-    var tl = convertir(DriveApp.getFileById(LEADS_BASE_ID)); temporales.push(tl);
+    var tl = convertir(archivoLeadsBase()); temporales.push(tl);
     var t = tablaCon(SpreadsheetApp.openById(tl).getSheets(), { fecha: /^fecha y hora/i, origen: /^source$/i,
       calificacion: /^rating$/i, nombre: /^name$/i, apellido: /^surname$/i, email: /^email$/i,
       tel: /^phone$/i, cel: /^mobile_phone$/i, local: /^store$/i });
@@ -163,7 +169,7 @@ function calcularAnalisisLeads() {
 
     return { leads: leads, minVenta: minVenta, maxVenta: maxVenta, cruce: contarCruce(leads), compras: compras,
       nombreCliente: nombreCliente, crudosPorMes: crudosPorMes,
-      archivos: [ventasArchivo.getName(), DriveApp.getFileById(LEADS_BASE_ID).getName()] };
+      archivos: [ventasArchivo.getName(), archivoLeadsBase().getName()] };
   } finally {
     temporales.forEach(function (id) { try { Drive.Files.remove(id); } catch (e) { /* ya no está */ } });
   }

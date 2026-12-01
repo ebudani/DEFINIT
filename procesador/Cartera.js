@@ -74,7 +74,7 @@ function analizarLeadsCartera() {
     props.setProperty('carteraFirma', firmaCartera());
     props.deleteProperty('carteraProgramado');
     escribir(libro, 'info', [['dato', 'valor'],
-      ['archivos', archivo.getName() + ' + ' + DriveApp.getFileById(LEADS_BASE_ID).getName()],
+      ['archivos', archivo.getName() + ' + ' + archivoLeadsBase().getName()],
       ['calculado', fecha_(new Date())],
       ['método', 'Cruce de cada lead con la cartera por teléfono y mail (y por nombre si no aparece). Compró = venta finalizada / paga dentro de los ' + DIAS_CONVERSION + ' días.'],
       ['ventas de la cartera hasta', Utilities.formatDate(new Date(maxVenta), 'UTC', 'yyyy-MM-dd')],
@@ -93,7 +93,7 @@ function analizarLeadsCartera() {
 
 /** Firma de los archivos de la carpeta de leads: si cambia la cartera o la base de leads, hay que recalcular. */
 function firmaCartera() {
-  var c = masRecienteEn(CARPETA_LEADS_ID, PATRON_CARTERA), l = DriveApp.getFileById(LEADS_BASE_ID);
+  var c = masRecienteEn(CARPETA_LEADS_ID, PATRON_CARTERA), l = archivoLeadsBase();
   var v = masReciente(listarCarpeta(), /^venta_items_sesiones.*\.xlsx$/i); // de ahí sale la facturación neta
   return (c ? c.getId() + ':' + c.getLastUpdated().getTime() : '-') + '|' + l.getLastUpdated().getTime() + '|' +
     (v ? v.getLastUpdated().getTime() : '-') + '|v2';
@@ -115,7 +115,7 @@ function programarCartera() {
  * La usan el cruce con la cartera y el de facturación: tiene que dar exactamente la misma lista en los dos.
  */
 function leerLeadsBase(temporales) {
-  var tl = convertir(DriveApp.getFileById(LEADS_BASE_ID)); temporales.push(tl);
+  var tl = convertir(archivoLeadsBase()); temporales.push(tl);
   var t = tablaCon(SpreadsheetApp.openById(tl).getSheets(), { fecha: /^fecha y hora/i, origen: /^source$/i,
     calificacion: /^rating$/i, nombre: /^name$/i, apellido: /^surname$/i, email: /^email$/i,
     tel: /^phone$/i, cel: /^mobile_phone$/i, local: /^store$/i });
