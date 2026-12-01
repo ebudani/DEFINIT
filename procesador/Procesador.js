@@ -112,6 +112,22 @@ function convertir(archivo) {
  * La copia queda en "Mi unidad" de quien corre el proceso (no en la carpeta compartida) y se reemplaza
  * cuando cambia el archivo original.
  */
+/**
+ * Resultados intermedios guardados como JSON en "Mi unidad" de quien corre el proceso (privado): el índice
+ * de la cartera y la lista de leads. Se rearman solo cuando cambia el archivo de origen (firma).
+ */
+function leerJson(clave, firma) {
+  var g = JSON.parse(PropertiesService.getScriptProperties().getProperty('json:' + clave) || 'null');
+  if (!g || g.firma !== firma) return null;
+  try { return JSON.parse(DriveApp.getFileById(g.id).getBlob().getDataAsString()); } catch (e) { return null; }
+}
+function guardarJson(clave, firma, obj) {
+  var props = PropertiesService.getScriptProperties(), g = JSON.parse(props.getProperty('json:' + clave) || 'null');
+  var f = DriveApp.createFile(Utilities.newBlob(JSON.stringify(obj), 'application/json', 'cache – ' + clave + '.json'));
+  if (g) { try { Drive.Files.remove(g.id); } catch (e) { /* ya no está */ } }
+  props.setProperty('json:' + clave, JSON.stringify({ id: f.getId(), firma: firma }));
+}
+
 function convertirCache(archivo) {
   var props = PropertiesService.getScriptProperties(), clave = 'conv:' + archivo.getId();
   var guardado = JSON.parse(props.getProperty(clave) || 'null'), t = archivo.getLastUpdated().getTime();

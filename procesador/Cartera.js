@@ -19,27 +19,9 @@ function analizarLeadsCartera() {
   try {
     var archivo = masRecienteEn(CARPETA_LEADS_ID, PATRON_CARTERA);
     if (!archivo) throw new Error('No hay archivo "CARTERA DE CLIENTES…" en la carpeta de leads.');
-    var tc = convertirCache(archivo);
-    var c = tablaCon(SpreadsheetApp.openById(tc).getSheets(), { nombre: /^nombre$/i, email: /^e-?mail$/i,
-      tel: /^(telefone|tel[eé]fono)$/i, fecha: /^fecha de venta$/i, suc: /^sucursal$/i, valor: /^valor$/i, estado: /^status$/i });
-    var n = c.n;
-    // Ventas en arreglos (más livianos que un objeto por fila).
-    var fecha = new Float64Array(n), valor = new Float64Array(n), esVenta = new Uint8Array(n), local = new Array(n);
-    var porTel = {}, porMail = {}, porNombre = {}, maxVenta = 0;
-    var agregar = function (mapa, k, i) { if (k) (mapa[k] = mapa[k] || []).push(i); };
-    for (var i = 0; i < n; i++) {
-      var f = fechaHoraMs(c.col.fecha[i]);
-      fecha[i] = f == null ? NaN : f;
-      valor[i] = num(c.col.valor[i]);
-      esVenta[i] = ESTADOS_VENTA[String(c.col.estado[i]).trim()] ? 1 : 0;
-      local[i] = claveLead(nombreLocal(c.col.suc[i]));
-      if (esVenta[i] && f > maxVenta) maxVenta = f;
-      agregar(porTel, telefono10(c.col.tel[i]), i);
-      agregar(porMail, mailLimpio(c.col.email[i]), i);
-      var tk = tokensNombre(c.col.nombre[i]);
-      if (tk.length >= 2) agregar(porNombre, claveCompleta(tk), i);
-    }
-    c = null;
+    var ic = indiceCartera(archivo); // armado en prepararCartera (o acá, si no estaba)
+    var fecha = ic.f, valor = ic.v, local = ic.l, esVenta = ic.e, porTel = ic.t, porMail = ic.m, porNombre = ic.nm, maxVenta = ic.maxVenta;
+    ic = null;
     var segCartera = Math.round((Date.now() - inicio) / 1000);
 
     var leadsBase = leerLeadsBase(temporales);
@@ -53,7 +35,7 @@ function analizarLeadsCartera() {
       var d0 = Math.floor(l.ms / DIA) * DIA, primera = null, previa = false, val = 0;
       ks.forEach(function (s) {
         var k = +s;
-        if (!esVenta[k] || isNaN(fecha[k])) return;
+        if (!esVenta[k] || fecha[k] == null) return;
         if (fecha[k] < d0) { previa = true; return; }
         if (fecha[k] <= d0 + PLAZO) { val += valor[k]; if (primera == null || fecha[k] < fecha[primera]) primera = k; }
       });
@@ -121,15 +103,52 @@ function prepararCartera() {
   convertirCache(archivoLeadsBase());
   var ventas = masReciente(listarCarpeta(), /^venta_items_sesiones.*\.xlsx$/i);
   if (ventas) convertirCache(ventas);
+  // Leer la cartera (cientos de miles de filas) y los leads es lo más lento: queda hecho acá.
+  if (cartera) indiceCartera(cartera);
+  leerLeadsBase();
   ScriptApp.newTrigger('analizarLeadsCartera').timeBased().after(60 * 1000).create();
+}
+
+/**
+ * Cartera lista para cruzar: por fila, fecha, valor, local y si es venta (Finalizado / Pago / Parcialmente
+ * Cancelado), e índices por teléfono, mail y nombre. Se guarda (JSON privado) y se rearma si cambia la cartera.
+ */
+function indiceCartera(archivo) {
+  var firma = archivo.getId() + ':' + archivo.getLastUpdated().getTime() + ':i1';
+  var guardado = leerJson('cartera', firma);
+  if (guardado) return guardado;
+  var c = tablaCon(SpreadsheetApp.openById(convertirCache(archivo)).getSheets(), { nombre: /^nombre$/i, email: /^e-?mail$/i,
+    tel: /^(telefone|tel[eé]fono)$/i, fecha: /^fecha de venta$/i, suc: /^sucursal$/i, valor: /^valor$/i, estado: /^status$/i });
+  var ic = { f: [], v: [], l: [], e: [], t: {}, m: {}, nm: {}, maxVenta: 0 };
+  var agregar = function (mapa, k, i) { if (k) (mapa[k] = mapa[k] || []).push(i); };
+  for (var i = 0; i < c.n; i++) {
+    var f = fechaHoraMs(c.col.fecha[i]), venta = ESTADOS_VENTA[String(c.col.estado[i]).trim()] ? 1 : 0;
+    ic.f.push(f); ic.v.push(num(c.col.valor[i])); ic.l.push(claveLead(nombreLocal(c.col.suc[i]))); ic.e.push(venta);
+    if (venta && f > ic.maxVenta) ic.maxVenta = f;
+    agregar(ic.t, telefono10(c.col.tel[i]), i);
+    agregar(ic.m, mailLimpio(c.col.email[i]), i);
+    var tk = tokensNombre(c.col.nombre[i]);
+    if (tk.length >= 2) agregar(ic.nm, claveCompleta(tk), i);
+  }
+  guardarJson('cartera', firma, ic);
+  return ic;
 }
 
 /**
  * Base de leads de Natalia, sin repetidos (misma persona dentro de las 24 h = mismo lead), ordenada por fecha.
  * La usan el cruce con la cartera y el de facturación: tiene que dar exactamente la misma lista en los dos.
  */
-function leerLeadsBase(temporales) {
-  var tl = convertirCache(archivoLeadsBase());
+function leerLeadsBase() {
+  var archivo = archivoLeadsBase(), firma = archivo.getId() + ':' + archivo.getLastUpdated().getTime() + ':l1';
+  var guardado = leerJson('leads', firma);
+  if (guardado) return guardado;
+  var leads = calcularLeadsBase(archivo);
+  guardarJson('leads', firma, leads);
+  return leads;
+}
+
+function calcularLeadsBase(archivo) {
+  var tl = convertirCache(archivo);
   var t = tablaCon(SpreadsheetApp.openById(tl).getSheets(), { fecha: /^fecha y hora/i, origen: /^source$/i,
     calificacion: /^rating$/i, nombre: /^name$/i, apellido: /^surname$/i, email: /^email$/i,
     tel: /^phone$/i, cel: /^mobile_phone$/i, local: /^store$/i });
