@@ -19,7 +19,7 @@ function analizarLeadsCartera() {
   try {
     var archivo = masRecienteEn(CARPETA_LEADS_ID, PATRON_CARTERA);
     if (!archivo) throw new Error('No hay archivo "CARTERA DE CLIENTES…" en la carpeta de leads.');
-    var tc = convertir(archivo); temporales.push(tc);
+    var tc = convertirCache(archivo);
     var c = tablaCon(SpreadsheetApp.openById(tc).getSheets(), { nombre: /^nombre$/i, email: /^e-?mail$/i,
       tel: /^(telefone|tel[eé]fono)$/i, fecha: /^fecha de venta$/i, suc: /^sucursal$/i, valor: /^valor$/i, estado: /^status$/i });
     var n = c.n;
@@ -106,8 +106,22 @@ function programarCartera() {
   var programado = props.getProperty('carteraProgramado');
   if (programado && Date.now() - new Date(programado).getTime() < 3600e3) return;
   if (props.getProperty('carteraFirma') === firmaCartera()) return;
-  ScriptApp.newTrigger('analizarLeadsCartera').timeBased().after(60 * 1000).create();
+  ScriptApp.newTrigger('prepararCartera').timeBased().after(60 * 1000).create();
   props.setProperty('carteraProgramado', new Date().toISOString());
+}
+
+/**
+ * Primer paso del cruce, en su propia ejecución: convierte (y deja guardados) la cartera, la base de leads y
+ * las ventas. Así el cruce y la facturación solo leen, y cada uno entra en el límite de 6 minutos.
+ */
+function prepararCartera() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'prepararCartera') ScriptApp.deleteTrigger(t); });
+  var cartera = masRecienteEn(CARPETA_LEADS_ID, PATRON_CARTERA);
+  if (cartera) convertirCache(cartera);
+  convertirCache(archivoLeadsBase());
+  var ventas = masReciente(listarCarpeta(), /^venta_items_sesiones.*\.xlsx$/i);
+  if (ventas) convertirCache(ventas);
+  ScriptApp.newTrigger('analizarLeadsCartera').timeBased().after(60 * 1000).create();
 }
 
 /**
@@ -115,7 +129,7 @@ function programarCartera() {
  * La usan el cruce con la cartera y el de facturación: tiene que dar exactamente la misma lista en los dos.
  */
 function leerLeadsBase(temporales) {
-  var tl = convertir(archivoLeadsBase()); temporales.push(tl);
+  var tl = convertirCache(archivoLeadsBase());
   var t = tablaCon(SpreadsheetApp.openById(tl).getSheets(), { fecha: /^fecha y hora/i, origen: /^source$/i,
     calificacion: /^rating$/i, nombre: /^name$/i, apellido: /^surname$/i, email: /^email$/i,
     tel: /^phone$/i, cel: /^mobile_phone$/i, local: /^store$/i });

@@ -55,7 +55,7 @@ function procesar() {
       return;
     }
     var inicio = Date.now();
-    var temporal = convertir(archivo);
+    var temporal = convertirCache(archivo); // se reutiliza en el cruce de leads (ventas)
     try {
       var hojas = SpreadsheetApp.openById(temporal).getSheets();
       diagnosticar(libro, fuente.id, archivo, hojas);
@@ -71,7 +71,7 @@ function procesar() {
       info.push([fuente.id, archivo.getName(), fecha(archivo.getLastUpdated()),
         'procesado ' + fecha(new Date()) + ' · filas: ' + resumen.join(', ') + ' · ' + Math.round((Date.now() - inicio) / 1000) + ' s']);
     } finally {
-      Drive.Files.remove(temporal);
+      // La copia convertida queda guardada (convertirCache): no se borra.
     }
   });
 
@@ -103,6 +103,24 @@ function masReciente(archivos, patron) {
 /** Copia el .xlsx como hoja de cálculo de Google (la conversión la hace Drive). Devuelve el ID. */
 function convertir(archivo) {
   var copia = Drive.Files.copy({ name: 'tmp – ' + archivo.getName(), mimeType: MimeType.GOOGLE_SHEETS }, archivo.getId());
+  return copia.id;
+}
+
+/**
+ * Como convertir, pero guarda la copia y la reutiliza mientras el archivo no cambie: convertir los archivos
+ * grandes (cartera, ventas, leads) es lo que más tarda, y cada ejecución tiene un límite de 6 minutos.
+ * La copia queda en "Mi unidad" de quien corre el proceso (no en la carpeta compartida) y se reemplaza
+ * cuando cambia el archivo original.
+ */
+function convertirCache(archivo) {
+  var props = PropertiesService.getScriptProperties(), clave = 'conv:' + archivo.getId();
+  var guardado = JSON.parse(props.getProperty(clave) || 'null'), t = archivo.getLastUpdated().getTime();
+  if (guardado && guardado.t === t) {
+    try { if (!DriveApp.getFileById(guardado.id).isTrashed()) return guardado.id; } catch (e) { /* se borró: se convierte de nuevo */ }
+  }
+  var copia = Drive.Files.copy({ name: 'cache – ' + archivo.getName(), mimeType: MimeType.GOOGLE_SHEETS, parents: ['root'] }, archivo.getId());
+  if (guardado) { try { Drive.Files.remove(guardado.id); } catch (e) { /* ya no está */ } }
+  props.setProperty(clave, JSON.stringify({ id: copia.id, t: t }));
   return copia.id;
 }
 

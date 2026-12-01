@@ -90,7 +90,7 @@ function agregarFacturacionLeads() {
 /** Ventas de Venta_Items_Sesiones indexadas por nombre completo y parcial, más los contactos de "base Clientes". */
 function leerVentasItems(temporales) {
   var archivo = masReciente(listarCarpeta(), /^venta_items_sesiones.*\.xlsx$/i);
-  var tv = convertir(archivo); temporales.push(tv);
+  var tv = convertirCache(archivo);
   var hojas = SpreadsheetApp.openById(tv).getSheets();
   var v = tablaCon(hojas, { fecha: /^fecha de pago$/i, local: /^establecimiento$/i, cliente: /^cliente$/i, cortesia: /cortes[íi]a/i, neto: /^v\.?\s*neto$/i });
   var V = { archivo: archivo.getName(), porCompleto: {}, porParcial: {}, contCompleto: {}, contParcial: {}, porTel: {}, porMail: {},
