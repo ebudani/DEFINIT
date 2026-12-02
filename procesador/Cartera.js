@@ -79,7 +79,7 @@ function firmaCartera() {
   var c = masRecienteEn(CARPETA_LEADS_ID, PATRON_CARTERA), l = archivoLeadsBase();
   var v = masReciente(listarCarpeta(), /^venta_items_sesiones.*\.xlsx$/i); // de ahí sale la facturación neta
   return (c ? c.getId() + ':' + c.getLastUpdated().getTime() : '-') + '|' + l.getLastUpdated().getTime() + '|' +
-    (v ? v.getLastUpdated().getTime() : '-') + '|v3';
+    (v ? v.getLastUpdated().getTime() : '-') + '|v4';
 }
 
 /** Lo llama la ejecución de cada hora: si cambiaron los archivos, programa el cruce (corre aparte, tarda varios minutos). */
@@ -140,7 +140,7 @@ function indiceCartera(archivo) {
  * La usan el cruce con la cartera y el de facturación: tiene que dar exactamente la misma lista en los dos.
  */
 function leerLeadsBase() {
-  var archivo = archivoLeadsBase(), firma = archivo.getId() + ':' + archivo.getLastUpdated().getTime() + ':l1';
+  var archivo = archivoLeadsBase(), firma = archivo.getId() + ':' + archivo.getLastUpdated().getTime() + ':l2';
   var guardado = leerJson('leads', firma);
   if (guardado) return guardado;
   var leads = calcularLeadsBase(archivo);
@@ -152,13 +152,15 @@ function calcularLeadsBase(archivo) {
   var tl = convertirCache(archivo);
   var t = tablaCon(SpreadsheetApp.openById(tl).getSheets(), { fecha: /^fecha y hora/i, origen: /^source$/i,
     calificacion: /^rating$/i, nombre: /^name$/i, apellido: /^surname$/i, email: /^email$/i,
-    tel: /^phone$/i, cel: /^mobile_phone$/i, local: /^store$/i });
+    tel: /^phone$/i, cel: /^mobile_phone$/i, codtel: /^phone_area_code$/i, codcel: /^mobile_phone_area_code$/i, local: /^store$/i });
   var filas = [];
   for (var i = 0; i < t.n; i++) {
     var ms = fechaHoraMs(t.col.fecha[i]);
     if (ms == null) continue;
     var tkL = tokensNombre(t.col.nombre[i]).concat(tokensNombre(t.col.apellido[i]));
-    var tel = telefono10(t.col.cel[i]) || telefono10(t.col.tel[i]), mail = mailLimpio(t.col.email[i]);
+    // El teléfono viene partido (código de área + número): se une para compararlo con la cartera, que lo trae entero.
+    var tel = telefono10(String(t.col.codcel[i] || '') + String(t.col.cel[i] || '')) || telefono10(String(t.col.codtel[i] || '') + String(t.col.tel[i] || '')),
+      mail = mailLimpio(t.col.email[i]);
     var persona = tel || mail || claveCompleta(tkL);
     if (!persona) continue;
     filas.push({ ms: ms, tel: tel, mail: mail, nom: tkL.length >= 2 ? claveCompleta(tkL) : '', parcial: tkL.length >= 2 ? tkL[0] + '|' + tkL[tkL.length - 1] : '', persona: persona,
