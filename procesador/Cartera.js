@@ -9,7 +9,8 @@
 
 var CARPETA_LEADS_ID = '1O_UcRDzs2fPujZzlLXVx2xxPdDs0te75';
 var PATRON_CARTERA = /^cartera de clientes.*\.xlsx$/i;
-var ESTADOS_VENTA = { 'Finalizado': true, 'Pago': true, 'Parcialmente Cancelado': true };
+// "Aguardando Assinatura" también cuenta como compra (definición confirmada el 02/12/2026).
+var ESTADOS_VENTA = { 'Finalizado': true, 'Pago': true, 'Parcialmente Cancelado': true, 'Aguardando Assinatura': true };
 
 function analizarLeadsCartera() {
   // Si corre por el disparador automático, el disparador se borra (es de una sola vez).
@@ -58,7 +59,7 @@ function analizarLeadsCartera() {
     escribir(libro, 'info', [['dato', 'valor'],
       ['archivos', archivo.getName() + ' + ' + archivoLeadsBase().getName()],
       ['calculado', fecha_(new Date())],
-      ['método', 'Cruce de cada lead con la cartera por teléfono y mail (y por nombre si no aparece). Compró = venta finalizada / paga dentro de los ' + DIAS_CONVERSION + ' días.'],
+      ['método', 'Cruce de cada lead con la cartera por teléfono y mail (y por nombre si no aparece). Compró = venta finalizada, paga o aguardando firma dentro de los ' + DIAS_CONVERSION + ' días.'],
       ['ventas de la cartera hasta', Utilities.formatDate(new Date(maxVenta), 'UTC', 'yyyy-MM-dd')],
       ['leads (sin repetidos 24 h)', leads.length],
       ['segundos: cartera / total', segCartera + ' / ' + Math.round((Date.now() - inicio) / 1000)],
@@ -78,7 +79,7 @@ function firmaCartera() {
   var c = masRecienteEn(CARPETA_LEADS_ID, PATRON_CARTERA), l = archivoLeadsBase();
   var v = masReciente(listarCarpeta(), /^venta_items_sesiones.*\.xlsx$/i); // de ahí sale la facturación neta
   return (c ? c.getId() + ':' + c.getLastUpdated().getTime() : '-') + '|' + l.getLastUpdated().getTime() + '|' +
-    (v ? v.getLastUpdated().getTime() : '-') + '|v2';
+    (v ? v.getLastUpdated().getTime() : '-') + '|v3';
 }
 
 /** Lo llama la ejecución de cada hora: si cambiaron los archivos, programa el cruce (corre aparte, tarda varios minutos). */
@@ -114,7 +115,7 @@ function prepararCartera() {
  * Cancelado), e índices por teléfono, mail y nombre. Se guarda (JSON privado) y se rearma si cambia la cartera.
  */
 function indiceCartera(archivo) {
-  var firma = archivo.getId() + ':' + archivo.getLastUpdated().getTime() + ':i1';
+  var firma = archivo.getId() + ':' + archivo.getLastUpdated().getTime() + ':i2';
   var guardado = leerJson('cartera', firma);
   if (guardado) return guardado;
   var c = tablaCon(SpreadsheetApp.openById(convertirCache(archivo)).getSheets(), { nombre: /^nombre$/i, email: /^e-?mail$/i,
