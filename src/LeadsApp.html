@@ -204,8 +204,10 @@
     // Leads no usa el filtro de Fecha: siempre el año en curso, de enero al último mes con ventas
     // (sin ventas no se puede saber quién compró). El mes que sigue, si ya tiene leads, figura en el gráfico mensual.
     var anio = d.ultimaVenta.slice(0, 4);
-    // Hasta el mes anterior al último con ventas: el mes en curso todavía no tiene leads completos ni tiempo para comprar.
-    var meses = d.meses.filter(function (m) { return m.slice(0, 4) === anio && m < d.ultimaVenta; });
+    // El mes en curso recién aparece cuando la cartera llega a su último día.
+    // Se muestra todo mes que la cartera cubre completo (su última venta llega al último día del mes).
+    var cubre = function (m) { var fin = m + '-' + ('0' + new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()).slice(-2); return d.fechaVentas ? fin <= d.fechaVentas : m < d.ultimaVenta; };
+    var meses = d.meses.filter(function (m) { return m.slice(0, 4) === anio && cubre(m); });
     var mv = meses.filter(function (m) { return m >= d.primeraVenta; });
     if (!meses.length) {
       aviso.hidden = false; aviso.textContent = 'No hay leads en el período elegido.';
